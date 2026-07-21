@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>モンドリアン 幾何学アート ジェネレーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #1e1e2e; }
+  input[type=range], input[type=number] { accent-color: #f38ba8; }
+  canvas { display: block; margin: 0 auto; box-shadow: 0 8px 32px rgba(0,0,0,0.5); }
+</style>
+</head>
+<body class="min-h-screen bg-gray-900 text-white flex flex-col items-center p-4">
+<h1 class="text-2xl font-bold mb-2 text-pink-300">モンドリアン 幾何学アート ジェネレーター</h1>
+
+<div class="w-full max-w-2xl bg-gray-800 rounded-xl p-4 mb-4 flex flex-wrap gap-4 items-center justify-center">
+  <div class="flex flex-col gap-1">
+    <label for="seed-input" class="text-xs text-gray-400">シード</label>
+    <input id="seed-input" type="number" value="42" class="bg-gray-700 text-white px-2 py-1 rounded text-sm w-20" aria-label="シード値">
+  </div>
+  <div class="flex flex-col gap-1">
+    <label class="text-xs text-gray-400">分割深度: <span id="depth-val">4</span></label>
+    <input id="depth-slider" type="range" min="2" max="6" value="4" class="w-32" aria-label="分割深度">
+  </div>
+  <div class="flex flex-col gap-1">
+    <span class="text-xs text-gray-400">カラーパレット</span>
+    <div class="flex gap-1">
+      <button class="pal-btn px-2 py-1 rounded text-xs font-bold bg-red-700 text-white" data-pal="mondrian" aria-pressed="true">モンドリアン</button>
+      <button class="pal-btn px-2 py-1 rounded text-xs bg-gray-600 text-white" data-pal="pastel">パステル</button>
+      <button class="pal-btn px-2 py-1 rounded text-xs bg-gray-600 text-white" data-pal="mono">モノクロ</button>
+    </div>
+  </div>
+  <div class="flex flex-col gap-1">
+    <label class="text-xs text-gray-400">線幅: <span id="lw-val">6</span>px</label>
+    <input id="lw-slider" type="range" min="1" max="20" value="6" class="w-28" aria-label="線幅">
+  </div>
+  <button id="regen-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 rounded text-sm font-semibold transition" aria-label="再生成">再生成</button>
+  <button id="save-btn" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded text-sm font-semibold transition" aria-label="PNG保存">PNG 保存</button>
+</div>
+
+<canvas id="canvas" width="600" height="600" class="rounded border border-gray-700" aria-label="モンドリアン風アート"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const W = 600, H = 600;
+
+const PALETTES = {
+  mondrian: {
+    fills: ['#D40000','#FFC926','#0026A0','#FFFFFF','#FFFFFF','#FFFFFF','#FFFFFF'],
+    line: '#000000'
+  },
+  pastel: {
+    fills: ['#FFB3BA','#FFDFBA','#FFFFBA','#BAFFC9','#BAE1FF','#E8BAFF','#FFFFFF'],
+    line: '#9999AA'
+  },
+  mono: {
+    fills: ['#FFFFFF','#DDDDDD','#BBBBBB','#888888','#555555','#333333','#111111'],
+    line: '#000000'
+  }
+};
+
+let palName = 'mondrian';
+let seed = 42;
+let depth = 4;
+let lineWidth = 6;
+
+// Seeded RNG (xorshift32)
+function makeRng(s) {
+  let state = s >>> 0 || 1;
+  return () => {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+
+let rects = [];
+
+function splitRect(x, y, w, h, d, rng) {
+  if (d <= 0 || w < 40 || h < 40) {
+    rects.push({ x, y, w, h });
+    return;
+  }
+  // Decide split direction
+  if (w > h) {
+    // Vertical split
+    const split = 0.3 + rng() * 0.4;
+    const sw = Math.floor(w * split);
+    splitRect(x, y, sw, h, d - 1, rng);
+    splitRect(x + sw, y, w - sw, h, d - 1, rng);
+  } else {
+    // Horizontal split
+    const split = 0.3 + rng() * 0.4;
+    const sh = Math.floor(h * split);
+    splitRect(x, y, w, sh, d - 1, rng);
+    splitRect(x, y + sh, w, h - sh, d - 1, rng);
+  }
+}
+
+function draw() {
+  const rng = makeRng(seed);
+  rects = [];
+  splitRect(0, 0, W, H, depth, rng);
+
+  const pal = PALETTES[palName];
+  ctx.clearRect(0, 0, W, H);
+
+  rects.forEach(r => {
+    const cidx = Math.floor(rng() * pal.fills.length);
+    ctx.fillStyle = pal.fills[cidx];
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+  });
+
+  // Draw grid lines
+  ctx.strokeStyle = pal.line;
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = 'miter';
+  rects.forEach(r => {
+    ctx.strokeRect(r.x + lineWidth/2, r.y + lineWidth/2, r.w - lineWidth, r.h - lineWidth);
+  });
+}
+
+document.getElementById('seed-input').addEventListener('input', e => {
+  seed = parseInt(e.target.value) || 0;
+  draw();
+});
+document.getElementById('depth-slider').addEventListener('input', e => {
+  depth = parseInt(e.target.value);
+  document.getElementById('depth-val').textContent = depth;
+  draw();
+});
+document.getElementById('lw-slider').addEventListener('input', e => {
+  lineWidth = parseInt(e.target.value);
+  document.getElementById('lw-val').textContent = lineWidth;
+  draw();
+});
+
+document.querySelectorAll('.pal-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    palName = btn.dataset.pal;
+    document.querySelectorAll('.pal-btn').forEach(b => {
+      b.classList.remove('bg-red-700','bg-indigo-700');
+      b.classList.add('bg-gray-600');
+    });
+    btn.classList.add('bg-red-700');
+    btn.classList.remove('bg-gray-600');
+    draw();
+  });
+  btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') btn.click(); });
+});
+
+document.getElementById('regen-btn').addEventListener('click', () => {
+  seed = Math.floor(Math.random() * 99999);
+  document.getElementById('seed-input').value = seed;
+  draw();
+});
+
+document.getElementById('save-btn').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = 'mondrian.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+
+draw();
+</script>
+</body>
+</html>
